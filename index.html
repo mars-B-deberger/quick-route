@@ -1,0 +1,1827 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>퀵 루트 매니저 Pro (합짐 최적화)</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #03c75a;
+      --primary-dark: #02a349;
+      --pickup-bg: #fff7ed;
+      --pickup-text: #ea580c;
+      --pickup-border: #fdba74;
+      --pickup-solid: #ea580c;
+      --delivery-bg: #eff6ff;
+      --delivery-text: #2563eb;
+      --delivery-border: #93c5fd;
+      --delivery-solid: #2563eb;
+      --danger: #ef4444;
+      --danger-bg: #fef2f2;
+      --kakao: #fee500;
+      --kakao-text: #191919;
+      --tmap: #e11d48;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      --radius: 16px;
+    }
+
+    body.dark {
+      --bg: #020617;
+      --surface: #0f172a;
+      --surface-2: #1e293b;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: #1e293b;
+      --pickup-bg: #431407;
+      --pickup-text: #fb923c;
+      --pickup-border: #9a3412;
+      --delivery-bg: #172554;
+      --delivery-text: #60a5fa;
+      --delivery-border: #1d4ed8;
+      --danger-bg: #450a0a;
+      --shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+      font-size: 15px;
+      line-height: 1.4;
+      overflow-x: hidden;
+    }
+
+    /* 상단 헤더 */
+    .header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .header-inner {
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #03c75a, #029e47);
+      color: #fff;
+      font-weight: 900;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: -0.3px;
+      margin: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .brand-sub strong {
+      color: var(--primary);
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .icon-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 11px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .icon-btn:active {
+      transform: scale(0.96);
+    }
+    .progress-track {
+      height: 3px;
+      background: var(--border);
+      width: 100%;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--primary);
+      width: 0%;
+      transition: width 0.3s ease;
+    }
+
+    /* 메인 컨테이너 */
+    .container {
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 12px 12px 130px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: var(--shadow);
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 800;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* 지도 & 미니맵 영역 */
+    .map-box {
+      width: 100%;
+      height: 220px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      position: relative;
+    }
+    #naverMapDiv {
+      width: 100%;
+      height: 100%;
+      display: none;
+    }
+    #svgMiniMap {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .map-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      background: rgba(15, 23, 42, 0.78);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 8px;
+      pointer-events: none;
+    }
+    .map-stats {
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .stat-pill {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 4px 9px;
+      border-radius: 999px;
+      color: var(--text);
+    }
+    .stat-pill.saved {
+      background: #ecfdf5;
+      border-color: #6ee7b7;
+      color: #047857;
+    }
+    body.dark .stat-pill.saved {
+      background: #064e3b;
+      border-color: #059669;
+      color: #6ee7b7;
+    }
+
+    /* 최적화 바 */
+    .opt-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 10px;
+    }
+    .btn-optimize {
+      flex: 1;
+      border: none;
+      border-radius: 12px;
+      padding: 12px 14px;
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25);
+    }
+    .btn-optimize:active {
+      transform: scale(0.98);
+    }
+    .toggle-auto {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      user-select: none;
+    }
+    .toggle-auto input {
+      accent-color: var(--primary);
+      width: 16px;
+      height: 16px;
+      margin: 0;
+    }
+
+    /* 입력 폼 */
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .mode-tab {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      padding: 8px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .mode-tab.active {
+      background: var(--text);
+      color: var(--surface);
+      border-color: var(--text);
+    }
+
+    .input-group {
+      margin-bottom: 8px;
+    }
+    .input-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+    .input-field {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+    .input-field:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(3, 199, 90, 0.2);
+    }
+    .input-field.pickup-focus:focus {
+      border-color: var(--pickup-solid);
+      box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.2);
+    }
+    .input-field.delivery-focus:focus {
+      border-color: var(--delivery-solid);
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+    }
+    .btn-add {
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      padding: 12px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .btn-add:active {
+      transform: scale(0.98);
+    }
+    .limit-note {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      background: var(--surface-2);
+      padding: 4px 8px;
+      border-radius: 8px;
+    }
+    .limit-note.warn {
+      color: #ea580c;
+      background: var(--pickup-bg);
+    }
+
+    .single-type-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .single-type-btn {
+      padding: 9px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .single-type-btn.active-pickup {
+      background: var(--pickup-bg);
+      color: var(--pickup-text);
+      border-color: var(--pickup-solid);
+    }
+    .single-type-btn.active-delivery {
+      background: var(--delivery-bg);
+      color: var(--delivery-text);
+      border-color: var(--delivery-solid);
+    }
+
+    /* 배지 (픽업=주황, 배송=파랑) */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 900;
+      border: 1px solid transparent;
+    }
+    .badge-pickup {
+      background: var(--pickup-bg);
+      color: var(--pickup-text);
+      border-color: var(--pickup-border);
+    }
+    .badge-delivery {
+      background: var(--delivery-bg);
+      color: var(--delivery-text);
+      border-color: var(--delivery-border);
+    }
+    .badge-job {
+      background: var(--surface-2);
+      color: var(--text);
+      border-color: var(--border);
+      font-size: 10px;
+    }
+    .badge-next {
+      background: #dcfce7;
+      color: #166534;
+      border-color: #86efac;
+      font-size: 10px;
+    }
+    body.dark .badge-next {
+      background: #14532d;
+      color: #86efac;
+      border-color: #16a34a;
+    }
+
+    /* 동선 카드 리스트 */
+    .route-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .stop-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 15px;
+      padding: 12px;
+      box-shadow: var(--shadow);
+      transition: opacity 0.2s ease, border-color 0.2s ease;
+    }
+    .stop-card.is-next {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(3, 199, 90, 0.16);
+    }
+    .stop-card.is-done {
+      opacity: 0.52;
+    }
+    .stop-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .stop-main {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+    .stop-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 900;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .stop-num.pickup { background: var(--pickup-solid); }
+    .stop-num.delivery { background: var(--delivery-solid); }
+    .stop-num.done { background: #94a3b8; }
+
+    .stop-info {
+      min-width: 0;
+      flex: 1;
+    }
+    .stop-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      margin-bottom: 4px;
+    }
+    .stop-addr {
+      font-size: 15px;
+      font-weight: 800;
+      margin: 0;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+    }
+    .stop-card.is-done .stop-addr {
+      text-decoration: line-through;
+    }
+    .stop-dist {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 3px;
+      font-weight: 600;
+    }
+    .btn-del {
+      border: none;
+      background: var(--surface-2);
+      color: var(--text-muted);
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* 내비 버튼 줄 */
+    .nav-grid {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 1fr 1fr;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .nav-btn {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 4px;
+      font-size: 12px;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+    }
+    .nav-btn:active { transform: scale(0.96); }
+    .nav-btn.naver {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .nav-btn.tmap {
+      background: #fff1f2;
+      border-color: #fecdd3;
+      color: var(--tmap);
+    }
+    body.dark .nav-btn.tmap {
+      background: #4c0519;
+      border-color: #9f1239;
+      color: #fda4af;
+    }
+    .nav-btn.kakao {
+      background: var(--kakao);
+      border-color: #eab308;
+      color: var(--kakao-text);
+    }
+    .nav-btn.copy {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    /* 하단 조작 줄 */
+    .ctrl-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .move-group {
+      display: flex;
+      gap: 6px;
+    }
+    .ctrl-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 9px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .ctrl-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    .btn-done {
+      border: none;
+      background: var(--text);
+      color: var(--surface);
+      border-radius: 9px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .stop-card.is-done .btn-done {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    /* 빈 상태 */
+    .empty-state {
+      text-align: center;
+      padding: 28px 16px;
+      background: var(--surface);
+      border: 1.5px dashed var(--border);
+      border-radius: 16px;
+    }
+
+    /* 하단 고정 바 */
+    .bottom-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.08);
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    }
+    .bottom-inner {
+      max-width: 560px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .btn-next-big {
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 13px 14px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 3px 12px rgba(3, 199, 90, 0.3);
+    }
+    .btn-next-big:disabled {
+      background: #94a3b8;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+    .bottom-sub {
+      display: flex;
+      gap: 8px;
+    }
+    .bottom-sub button {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .bottom-sub button.danger {
+      background: var(--danger-bg);
+      color: var(--danger);
+      border-color: rgba(239, 68, 68, 0.3);
+    }
+
+    /* 모달 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(2, 6, 23, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal {
+      width: 100%;
+      max-width: 460px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .modal-head h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 900;
+    }
+    .guide-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 10px;
+      line-height: 1.55;
+    }
+    .guide-box strong {
+      color: var(--text);
+    }
+
+    /* 토스트 */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 126px;
+      transform: translateX(-50%);
+      z-index: 70;
+      background: #0f172a;
+      color: #fff;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+      display: none;
+      white-space: nowrap;
+      max-width: 92vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    body.dark .toast {
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    .toast.show {
+      display: block;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <!-- 상단 헤더 -->
+  <header class="header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon">Q</div>
+        <div style="min-width:0;">
+          <h1 class="brand-title">퀵 루트 매니저 Pro</h1>
+          <div class="brand-sub">
+            <strong id="progressText">완료 0 / 0</strong> · 합짐 최적화 (최대 4건)
+          </div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="gpsBtn" title="내 위치 갱신">📍 GPS</button>
+        <button type="button" class="icon-btn" id="themeBtn" aria-label="테마 전환">🌙</button>
+        <button type="button" class="icon-btn" id="settingsBtn">⚙️</button>
+      </div>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 1. 경로 미리보기 지도 (네이버 동적 지도 또는 내장 SVG 미니맵) -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">🗺️ 전체 동선 미리보기</h2>
+        <span id="gpsStatus" style="font-size:11px;font-weight:700;color:var(--text-muted);">기준: 첫 픽업지</span>
+      </div>
+
+      <div class="map-box">
+        <div id="naverMapDiv"></div>
+        <svg id="svgMiniMap" viewBox="0 0 400 220" preserveAspectRatio="xMidYMid meet" aria-label="동선 미니맵"></svg>
+        <div class="map-badge" id="mapModeBadge">내장 경로 미리보기</div>
+      </div>
+
+      <div class="map-stats">
+        <span class="stat-pill" id="totalDistPill">총 예상 거리: 0.0 km</span>
+        <span class="stat-pill saved hidden" id="savedDistPill">최적화 전 대비 0.0 km 단축</span>
+      </div>
+
+      <div class="opt-bar">
+        <button type="button" class="btn-optimize" id="optimizeBtn">
+          ⚡ 동선 최적화
+        </button>
+        <label class="toggle-auto">
+          <input type="checkbox" id="autoOptToggle" checked />
+          <span>자동 최적화</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- 2. 합짐 1건 추가 (픽업 + 배송 짝으로 입력) -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">➕ 오더 추가</h2>
+        <span class="limit-note" id="jobLimitNote">활성 합짐 0 / 4건</span>
+      </div>
+
+      <div class="mode-tabs">
+        <button type="button" class="mode-tab active" id="tabPair">합짐 1건 (픽업 + 배송)</button>
+        <button type="button" class="mode-tab" id="tabSingle">단독 1곳 추가</button>
+      </div>
+
+      <!-- 짝(합짐) 입력 폼 -->
+      <form id="pairForm">
+        <div class="input-group">
+          <label class="input-label" for="jobLabelInput">오더 이름 (선택)</label>
+          <input type="text" id="jobLabelInput" class="input-field" placeholder="예: 건1 서류, 부품, 치킨 (비우면 자동 번호)" />
+        </div>
+        <div class="input-group">
+          <label class="input-label" for="pairPickupInput">
+            <span class="badge badge-pickup">픽업</span>
+            <span>픽업 장소 / 주소</span>
+          </label>
+          <input type="text" id="pairPickupInput" class="input-field pickup-focus" placeholder="예: 동탄역, 화성시 동탄역로 151" required />
+        </div>
+        <div class="input-group">
+          <label class="input-label" for="pairDeliveryInput">
+            <span class="badge badge-delivery">배송</span>
+            <span>배송 장소 / 주소</span>
+          </label>
+          <input type="text" id="pairDeliveryInput" class="input-field delivery-focus" placeholder="예: 오산시청, 화성시 병점역" required />
+        </div>
+        <button type="submit" class="btn-add">합짐 1건 추가하기</button>
+      </form>
+
+      <!-- 단독 1곳 추가 폼 -->
+      <form id="singleForm" class="hidden">
+        <div class="single-type-row">
+          <button type="button" class="single-type-btn active-pickup" data-stype="픽업">픽업</button>
+          <button type="button" class="single-type-btn" data-stype="배송">배송</button>
+        </div>
+        <div class="input-group">
+          <input type="text" id="singleAddrInput" class="input-field" placeholder="예: 병점역 1번 출구, 수원역" required />
+        </div>
+        <button type="submit" class="btn-add">단독 지점 추가하기</button>
+      </form>
+    </section>
+
+    <!-- 3. 동선 목록 헤더 -->
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px;">
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span style="font-size:14px;font-weight:900;">방문 순서</span>
+        <span id="stopCountBadge" class="badge badge-job">0곳</span>
+      </div>
+      <span id="nextStopSummary" style="font-size:12px;font-weight:800;color:var(--primary);max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
+    </div>
+
+    <!-- 동선 카드 리스트 -->
+    <section id="routeList" class="route-list"></section>
+
+    <!-- 빈 상태 -->
+    <div id="emptyState" class="empty-state hidden">
+      <div style="font-size:32px;margin-bottom:6px;">🛵</div>
+      <div style="font-size:14px;font-weight:800;">등록된 동선이 없습니다</div>
+      <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">위에서 합짐 오더를 추가하거나 샘플을 불러와 보세요.</div>
+      <button type="button" class="ctrl-btn" id="loadSampleBtn" style="margin-top:12px;">
+        동탄·병점·오산 합짐 샘플 2건 불러오기
+      </button>
+    </div>
+  </main>
+
+  <!-- 하단 고정 바 -->
+  <footer class="bottom-bar">
+    <div class="bottom-inner">
+      <button type="button" class="btn-next-big" id="openNextBtn" disabled>
+        <span>🧭</span>
+        <span id="openNextBtnText">등록된 다음 목적지가 없습니다</span>
+      </button>
+      <div class="bottom-sub">
+        <button type="button" id="hideDoneBtn">완료 항목 숨기기</button>
+        <button type="button" id="clearSampleBtn">샘플 비우기</button>
+        <button type="button" id="resetBtn" class="danger">전체 초기화</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 설정 모달 -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>⚙️ 환경 설정</h3>
+        <button type="button" class="btn-del" id="closeSettingsBtn">×</button>
+      </div>
+
+      <div class="input-group">
+        <label class="input-label" for="clientIdInput">네이버 클라우드 Maps Client ID (선택)</label>
+        <input type="text" id="clientIdInput" class="input-field" placeholder="발급받은 Client ID 입력" />
+      </div>
+      <div style="font-size:11px;color:var(--text-muted);line-height:1.5;margin-bottom:10px;">
+        🔒 입력하신 키와 모든 동선 목록은 외부 서버로 전송되지 않고 <strong>현재 휴대폰 브라우저(localStorage)</strong>에만 저장됩니다.
+      </div>
+      <button type="button" class="btn-add" id="saveSettingsBtn">설정 저장</button>
+
+      <div class="guide-box">
+        <strong>📱 홈 화면에 추가하는 법 (앱처럼 쓰기)</strong><br />
+        • <strong>아이폰(Safari):</strong> 하단 공유(□↑) → <strong>홈 화면에 추가</strong><br />
+        • <strong>갤럭시(Chrome):</strong> 우측 상단 메뉴(⋮) → <strong>홈 화면에 추가</strong><br />
+        <span style="display:block;margin-top:4px;font-size:11px;">
+          ※ 카톡 미리보기에서는 파일 실행이 제한되므로 <strong>Safari/Chrome에서 열기</strong>로 실행해 주세요.
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // =========================================================================
+    // 1. 상수 및 내장 스마트 지명 좌표 사전 (API 키 없이도 즉시 최적화 & 미니맵 지원)
+    // =========================================================================
+    const STORE_STOPS = 'qrm_pro_stops_v2';
+    const STORE_CLIENT_ID = 'qrm_pro_naver_cid_v2';
+    const STORE_THEME = 'qrm_pro_theme_v2';
+    const STORE_AUTO_OPT = 'qrm_pro_auto_opt_v2';
+    const STORE_HIDE_DONE = 'qrm_pro_hide_done_v2';
+
+    const LANDMARKS = [
+      // 동탄 / 화성 / 오산 / 병점 / 수원
+      { keys: ['동탄역', '동탄롯데', '롯데백화점 동탄', '동탄역로 151', '동탄역로 160'], lat: 37.2001, lng: 127.0956 },
+      { keys: ['동탄2', '동탄신도시', '호수공원', '동탄호수'], lat: 37.1684, lng: 127.1066 },
+      { keys: ['동탄1', '메타폴리스', '반송동', '능동'], lat: 37.2036, lng: 127.0714 },
+      { keys: ['병점역', '병점', '떡전골로 97', '진안동'], lat: 37.2075, lng: 127.0332 },
+      { keys: ['오산시청', '성호대로 141', '오산동'], lat: 37.1499, lng: 127.0772 },
+      { keys: ['오산역', '오산'], lat: 37.1459, lng: 127.0666 },
+      { keys: ['세교', '세마역', '수청동'], lat: 37.1873, lng: 127.0431 },
+      { keys: ['오산대역', '물향기'], lat: 37.1687, lng: 127.0631 },
+      { keys: ['수원역', '수원'], lat: 37.2659, lng: 127.0001 },
+      { keys: ['광교', '수원시청', '영통'], lat: 37.2636, lng: 127.0286 },
+      { keys: ['평택역', '평택', '송탄'], lat: 36.9908, lng: 127.0853 },
+      { keys: ['용인', '기흥', '죽전'], lat: 37.2747, lng: 127.1159 },
+      { keys: ['안산', '군포', '산본'], lat: 37.3586, lng: 126.9353 },
+      // 성남 / 분당 / 판교 / 서울
+      { keys: ['판교역', '판교'], lat: 37.3948, lng: 127.1112 },
+      { keys: ['분당', '서현', '정자', '성남'], lat: 37.3851, lng: 127.1235 },
+      { keys: ['강남역', '강남', '역삼', '삼성'], lat: 37.4979, lng: 127.0276 },
+      { keys: ['서울역', '명동', '종로', '서울'], lat: 37.5547, lng: 126.9707 },
+      { keys: ['잠실', '송파'], lat: 37.5133, lng: 127.1001 },
+      { keys: ['여의도', '영등포'], lat: 37.5216, lng: 126.9242 },
+    ];
+
+    // 처음 방문 시 보여줄 합짐 샘플 2건 (교차 최적화 효과 즉시 체험용)
+    function createSampleStops() {
+      return [
+        {
+          id: uid(), jobId: 'job-s1', jobLabel: '건1', type: '픽업',
+          address: '동탄역 SRT (화성시 동탄역로 151)',
+          lat: 37.2001, lng: 127.0956, done: false, isSample: true
+        },
+        {
+          id: uid(), jobId: 'job-s1', jobLabel: '건1', type: '배송',
+          address: '오산시청 (오산시 성호대로 141)',
+          lat: 37.1499, lng: 127.0772, done: false, isSample: true
+        },
+        {
+          id: uid(), jobId: 'job-s2', jobLabel: '건2', type: '픽업',
+          address: '동탄1 메타폴리스 (화성시 반송동)',
+          lat: 37.2036, lng: 127.0714, done: false, isSample: true
+        },
+        {
+          id: uid(), jobId: 'job-s2', jobLabel: '건2', type: '배송',
+          address: '병점역 앞 상가 (화성시 떡전골로 97)',
+          lat: 37.2075, lng: 127.0332, done: false, isSample: true
+        }
+      ];
+    }
+
+    // =========================================================================
+    // 2. 앱 상태 변수
+    // =========================================================================
+    let stops = [];
+    let currentGps = null; // { lat, lng }
+    let singleType = '픽업';
+    let autoOptimize = true;
+    let hideDone = false;
+    let lastSavedKm = 0;
+    let naverMapInstance = null;
+    let naverMapOverlays = [];
+    let toastTimer = null;
+
+    // =========================================================================
+    // 3. 유틸리티 함수
+    // =========================================================================
+    function uid() {
+      return 's-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2300);
+    }
+
+    function esc(str) {
+      const d = document.createElement('div');
+      d.textContent = str || '';
+      return d.innerHTML;
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORE_STOPS, JSON.stringify(stops));
+        localStorage.setItem(STORE_AUTO_OPT, autoOptimize ? '1' : '0');
+        localStorage.setItem(STORE_HIDE_DONE, hideDone ? '1' : '0');
+      } catch (e) {}
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORE_STOPS);
+        if (!raw) {
+          stops = createSampleStops();
+          saveState();
+        } else {
+          const parsed = JSON.parse(raw);
+          stops = Array.isArray(parsed) ? parsed : [];
+        }
+        const savedAuto = localStorage.getItem(STORE_AUTO_OPT);
+        autoOptimize = savedAuto === null ? true : savedAuto === '1';
+        hideDone = localStorage.getItem(STORE_HIDE_DONE) === '1';
+      } catch (e) {
+        stops = createSampleStops();
+      }
+    }
+
+    // 두 좌표 간 직선 거리(km) - Haversine
+    function haversineKm(a, b) {
+      if (!a || !b || a.lat == null || b.lat == null) return 2.5;
+      const R = 6371;
+      const dLat = (b.lat - a.lat) * Math.PI / 180;
+      const dLng = (b.lng - a.lng) * Math.PI / 180;
+      const s1 = Math.sin(dLat / 2);
+      const s2 = Math.sin(dLng / 2);
+      const h = s1 * s1 + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * s2 * s2;
+      return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+    }
+
+    // 내장 지명 매칭 + 결정론적 오프셋(알 수 없는 주소도 일관된 위치 부여)
+    function fallbackGeocode(address) {
+      const clean = (address || '').toLowerCase().replace(/\s+/g, '');
+      for (const lm of LANDMARKS) {
+        for (const key of lm.keys) {
+          if (clean.includes(key.toLowerCase().replace(/\s+/g, ''))) {
+            return { lat: lm.lat, lng: lm.lng, approx: true };
+          }
+        }
+      }
+      // 동탄~병점~오산 중심 주변에 문자열 해시 기반 좌표 배치
+      let hash = 0;
+      for (let i = 0; i < address.length; i++) {
+        hash = ((hash << 5) - hash) + address.charCodeAt(i);
+        hash |= 0;
+      }
+      const dLat = ((Math.abs(hash) % 100) / 100 - 0.5) * 0.08;
+      const dLng = ((Math.abs(hash >> 4) % 100) / 100 - 0.5) * 0.08;
+      return { lat: 37.19 + dLat, lng: 127.06 + dLng, approx: true };
+    }
+
+    // 경로 총 거리 계산
+    function calcRouteDistance(order, startPoint) {
+      let total = 0;
+      let prev = startPoint || null;
+      for (const stop of order) {
+        if (prev) {
+          total += haversineKm(prev, stop);
+        }
+        prev = stop;
+      }
+      return total;
+    }
+
+    // 활성 job 개수 계산 (미완료 기준)
+    function countActiveJobs() {
+      const jobIds = new Set();
+      for (const s of stops) {
+        if (!s.done && s.jobId) jobIds.add(s.jobId);
+      }
+      return jobIds.size;
+    }
+
+    // =========================================================================
+    // 4. 정확한 PDP(Pickup and Delivery Problem) 동선 최적화 알고리즘
+    //    - 최대 4건(8개 지점) 기준 백트래킹 완전 탐색 (<5ms)
+    //    - 제약조건: 모든 job의 '픽업'은 반드시 같은 job의 '배송'보다 먼저 방문!
+    //    - 교차 방문 허용: 예) 건1 픽업 → 건2 픽업 → 건1 배송 → 건2 배송
+    // =========================================================================
+    function optimizeRoute(showFeedback) {
+      const doneStops = stops.filter(s => s.done);
+      const pending = stops.filter(s => !s.done);
+
+      if (pending.length <= 1) {
+        lastSavedKm = 0;
+        renderAll();
+        if (showFeedback) showToast('최적화할 미완료 지점이 2곳 이상 필요합니다.');
+        return;
+      }
+
+      // 기존 순서 기준 거리
+      const beforeKm = calcRouteDistance(pending, currentGps);
+
+      // 각 지점 좌표가 없으면 fallbackGeocode 보완
+      pending.forEach(s => {
+        if (typeof s.lat !== 'number' || typeof s.lng !== 'number') {
+          const g = fallbackGeocode(s.address);
+          s.lat = g.lat;
+          s.lng = g.lng;
+        }
+      });
+
+      // 미완료 목록에 해당 job의 '픽업'이 남아있는 jobId 집합 (배송보다 먼저 와야 함)
+      const pickupJobIds = new Set();
+      pending.forEach(s => {
+        if (s.type === '픽업' && s.jobId) pickupJobIds.add(s.jobId);
+      });
+
+      // 8개 이하이면 완전 탐색(Exact PDP), 그 이상이면 제약 기반 최근접 이웃(Greedy)
+      let bestOrder = pending.slice();
+      let bestDist = Infinity;
+
+      if (pending.length <= 8) {
+        const n = pending.length;
+        const used = new Array(n).fill(false);
+        const pickedUp = new Set();
+        const currentOrder = [];
+
+        function backtrack(depth, prevPoint, accDist) {
+          if (accDist >= bestDist) return; // 가지치기
+          if (depth === n) {
+            bestDist = accDist;
+            bestOrder = currentOrder.slice();
+            return;
+          }
+          for (let i = 0; i < n; i++) {
+            if (used[i]) continue;
+            const node = pending[i];
+            // 핵심 제약: 같은 job의 픽업이 미완료 목록에 있으면, 픽업 전에 배송 불가!
+            if (node.type === '배송' && node.jobId && pickupJobIds.has(node.jobId) && !pickedUp.has(node.jobId)) {
+              continue;
+            }
+            const stepDist = prevPoint ? haversineKm(prevPoint, node) : 0;
+            used[i] = true;
+            currentOrder.push(node);
+            const didMarkPick = (node.type === '픽업' && node.jobId);
+            if (didMarkPick) pickedUp.add(node.jobId);
+
+            backtrack(depth + 1, node, accDist + stepDist);
+
+            if (didMarkPick) pickedUp.delete(node.jobId);
+            currentOrder.pop();
+            used[i] = false;
+          }
+        }
+
+        backtrack(0, currentGps, 0);
+      } else {
+        // 9개 이상일 경우 제약 기반 최근접 이웃 휴리스틱
+        const remaining = pending.slice();
+        const pickedUp = new Set();
+        const result = [];
+        let prev = currentGps;
+        while (remaining.length > 0) {
+          let bestIdx = -1;
+          let minD = Infinity;
+          for (let i = 0; i < remaining.length; i++) {
+            const node = remaining[i];
+            if (node.type === '배송' && node.jobId && pickupJobIds.has(node.jobId) && !pickedUp.has(node.jobId)) {
+              continue;
+            }
+            const d = prev ? haversineKm(prev, node) : 0;
+            if (d < minD) {
+              minD = d;
+              bestIdx = i;
+            }
+          }
+          if (bestIdx === -1) bestIdx = 0;
+          const chosen = remaining.splice(bestIdx, 1)[0];
+          if (chosen.type === '픽업' && chosen.jobId) pickedUp.add(chosen.jobId);
+          result.push(chosen);
+          prev = chosen;
+        }
+        bestOrder = result;
+        bestDist = calcRouteDistance(bestOrder, currentGps);
+      }
+
+      lastSavedKm = Math.max(0, beforeKm - bestDist);
+      stops = doneStops.concat(bestOrder);
+      saveState();
+      renderAll();
+
+      if (showFeedback) {
+        if (lastSavedKm >= 0.05) {
+          showToast(`⚡ 최적화 완료! 약 ${lastSavedKm.toFixed(1)} km 단축`);
+        } else {
+          showToast('⚡ 이미 가장 효율적인 합짐 동선입니다!');
+        }
+      }
+    }
+
+    // =========================================================================
+    // 5. 지도 렌더링 (네이버 동적 지도 + 내장 SVG 미니맵)
+    // =========================================================================
+    function renderMiniMap() {
+      const svg = document.getElementById('svgMiniMap');
+      const active = stops.filter(s => !s.done);
+      const pts = [];
+
+      if (currentGps) {
+        pts.push({ label: '현', type: 'gps', lat: currentGps.lat, lng: currentGps.lng });
+      }
+      active.forEach((s, idx) => {
+        pts.push({ label: String(idx + 1), type: s.type, lat: s.lat, lng: s.lng, name: s.address });
+      });
+
+      if (pts.length === 0) {
+        svg.innerHTML = `<text x="200" y="115" text-anchor="middle" fill="#64748b" font-size="13" font-weight="700">동선을 추가하면 경로가 표시됩니다</text>`;
+        return;
+      }
+
+      let minLat = Math.min(...pts.map(p => p.lat));
+      let maxLat = Math.max(...pts.map(p => p.lat));
+      let minLng = Math.min(...pts.map(p => p.lng));
+      let maxLng = Math.max(...pts.map(p => p.lng));
+
+      const padLat = (maxLat - minLat) < 0.01 ? 0.015 : (maxLat - minLat) * 0.25;
+      const padLng = (maxLng - minLng) < 0.01 ? 0.015 : (maxLng - minLng) * 0.25;
+      minLat -= padLat; maxLat += padLat;
+      minLng -= padLng; maxLng += padLng;
+
+      const W = 400, H = 220;
+      const toX = lng => 32 + ((lng - minLng) / (maxLng - minLng || 1)) * (W - 64);
+      const toY = lat => (H - 30) - ((lat - minLat) / (maxLat - minLat || 1)) * (H - 64);
+
+      const coords = pts.map(p => ({ ...p, x: toX(p.lng), y: toY(p.lat) }));
+
+      // 격자 배경
+      let html = `
+        <defs>
+          <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="1"/>
+          </pattern>
+        </defs>
+        <rect width="400" height="220" fill="url(#grid)" />
+      `;
+
+      // 연결 폴리라인
+      if (coords.length >= 2) {
+        const pathD = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
+        html += `<path d="${pathD}" fill="none" stroke="#03c75a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6,4" />`;
+      }
+
+      // 마커 원 및 번호
+      coords.forEach(c => {
+        const fill = c.type === 'gps' ? '#0f172a' : (c.type === '픽업' ? '#ea580c' : '#2563eb');
+        html += `
+          <g>
+            <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="12" fill="${fill}" stroke="#ffffff" stroke-width="2.5" />
+            <text x="${c.x.toFixed(1)}" y="${(c.y + 4).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="900">${c.label}</text>
+          </g>
+        `;
+      });
+
+      svg.innerHTML = html;
+    }
+
+    function tryLoadNaverMap() {
+      const cid = (localStorage.getItem(STORE_CLIENT_ID) || '').trim();
+      const mapDiv = document.getElementById('naverMapDiv');
+      const miniSvg = document.getElementById('svgMiniMap');
+      const badge = document.getElementById('mapModeBadge');
+
+      if (!cid || window.location.protocol === 'file:') {
+        mapDiv.style.display = 'none';
+        miniSvg.style.display = 'block';
+        badge.textContent = cid ? '내장 경로 미리보기 (로컬 파일)' : '내장 경로 미리보기';
+        renderMiniMap();
+        return;
+      }
+
+      if (window.naver && window.naver.maps) {
+        drawNaverMap();
+        return;
+      }
+
+      const scriptId = 'naver-maps-sdk';
+      if (!document.getElementById(scriptId)) {
+        const s = document.createElement('script');
+        s.id = scriptId;
+        s.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=${encodeURIComponent(cid)}&submodules=geocoder`;
+        s.onload = () => drawNaverMap();
+        s.onerror = () => {
+          mapDiv.style.display = 'none';
+          miniSvg.style.display = 'block';
+          badge.textContent = '내장 경로 미리보기 (지도 연결 실패)';
+          renderMiniMap();
+        };
+        document.head.appendChild(s);
+      }
+    }
+
+    function drawNaverMap() {
+      if (!(window.naver && window.naver.maps)) return;
+      const mapDiv = document.getElementById('naverMapDiv');
+      const miniSvg = document.getElementById('svgMiniMap');
+      const badge = document.getElementById('mapModeBadge');
+
+      mapDiv.style.display = 'block';
+      miniSvg.style.display = 'none';
+      badge.textContent = '네이버 지도 실시간 경로';
+
+      const active = stops.filter(s => !s.done);
+      const centerLat = active[0] ? active[0].lat : (currentGps ? currentGps.lat : 37.2001);
+      const centerLng = active[0] ? active[0].lng : (currentGps ? currentGps.lng : 127.0956);
+
+      if (!naverMapInstance) {
+        naverMapInstance = new naver.maps.Map('naverMapDiv', {
+          center: new naver.maps.LatLng(centerLat, centerLng),
+          zoom: 12
+        });
+      }
+
+      // 기존 오버레이 제거
+      naverMapOverlays.forEach(o => o.setMap(null));
+      naverMapOverlays = [];
+
+      const pathCoords = [];
+      const bounds = new naver.maps.LatLngBounds();
+
+      if (currentGps) {
+        const pos = new naver.maps.LatLng(currentGps.lat, currentGps.lng);
+        pathCoords.push(pos);
+        bounds.extend(pos);
+      }
+
+      active.forEach((s, idx) => {
+        const pos = new naver.maps.LatLng(s.lat, s.lng);
+        pathCoords.push(pos);
+        bounds.extend(pos);
+        const bg = s.type === '픽업' ? '#ea580c' : '#2563eb';
+        const marker = new naver.maps.Marker({
+          position: pos,
+          map: naverMapInstance,
+          icon: {
+            content: `<div style="width:26px;height:26px;border-radius:50%;background:${bg};color:#fff;font-weight:900;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);">${idx + 1}</div>`,
+            anchor: new naver.maps.Point(13, 13)
+          }
+        });
+        naverMapOverlays.push(marker);
+      });
+
+      if (pathCoords.length >= 2) {
+        const poly = new naver.maps.Polyline({
+          map: naverMapInstance,
+          path: pathCoords,
+          strokeColor: '#03c75a',
+          strokeWeight: 4,
+          strokeOpacity: 0.9
+        });
+        naverMapOverlays.push(poly);
+        naverMapInstance.fitBounds(bounds, { top: 30, right: 30, bottom: 30, left: 30 });
+      }
+    }
+
+    // =========================================================================
+    // 6. 내비게이션 호출 & 주소 복사
+    // =========================================================================
+    function isMobile() {
+      return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    }
+
+    function openNaver(query) {
+      const q = encodeURIComponent(query);
+      const webUrl = `https://map.naver.com/p/search/${q}`;
+      if (!isMobile()) {
+        window.open(webUrl, '_blank', 'noopener');
+        return;
+      }
+      const start = Date.now();
+      window.location.href = `nmap://search?query=${q}&appname=quick-route-nav`;
+      setTimeout(() => {
+        if (!document.hidden && Date.now() - start < 2000) {
+          window.open(webUrl, '_blank', 'noopener');
+        }
+      }, 1100);
+    }
+
+    function openTmap(query) {
+      const q = encodeURIComponent(query);
+      if (!isMobile()) {
+        showToast('티맵 앱 호출은 모바일에서 동작합니다.');
+        return;
+      }
+      window.location.href = `tmap://search?name=${q}`;
+    }
+
+    function openKakao(query) {
+      const q = encodeURIComponent(query);
+      window.open(`https://map.kakao.com/link/search/${q}`, '_blank', 'noopener');
+    }
+
+    function copyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('주소가 복사되었습니다.');
+      } catch (e) {
+        showToast('복사에 실패했습니다.');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // =========================================================================
+    // 7. 전체 화면 렌더링
+    // =========================================================================
+    function renderAll() {
+      const listEl = document.getElementById('routeList');
+      const emptyEl = document.getElementById('emptyState');
+      const total = stops.length;
+      const doneCount = stops.filter(s => s.done).length;
+      const pending = stops.filter(s => !s.done);
+      const activeJobs = countActiveJobs();
+
+      // 상단 진행률
+      document.getElementById('progressText').textContent = `완료 ${doneCount} / ${total}`;
+      document.getElementById('progressFill').style.width = total === 0 ? '0%' : `${Math.round((doneCount / total) * 100)}%`;
+      document.getElementById('stopCountBadge').textContent = `${pending.length}곳 남음`;
+      document.getElementById('hideDoneBtn').textContent = hideDone ? '완료 항목 보기' : '완료 항목 숨기기';
+
+      // 합짐 개수 안내 (최대 4건 권장)
+      const limitNote = document.getElementById('jobLimitNote');
+      limitNote.textContent = `활성 합짐 ${activeJobs} / 4건`;
+      limitNote.classList.toggle('warn', activeJobs >= 4);
+
+      // 총 거리 및 단축 거리 표시
+      const totalKm = calcRouteDistance(pending, currentGps);
+      document.getElementById('totalDistPill').textContent = `총 예상 거리: ${totalKm.toFixed(1)} km`;
+      const savedPill = document.getElementById('savedDistPill');
+      if (lastSavedKm >= 0.05) {
+        savedPill.textContent = `최적화 전 대비 약 ${lastSavedKm.toFixed(1)} km 단축`;
+        savedPill.classList.remove('hidden');
+      } else {
+        savedPill.classList.add('hidden');
+      }
+
+      // 다음 목적지 고정 바
+      const nextStop = pending[0];
+      const openNextBtn = document.getElementById('openNextBtn');
+      const openNextBtnText = document.getElementById('openNextBtnText');
+      const nextStopSummary = document.getElementById('nextStopSummary');
+
+      if (nextStop) {
+        openNextBtn.disabled = false;
+        const shortName = nextStop.address.length > 16 ? nextStop.address.slice(0, 16) + '…' : nextStop.address;
+        openNextBtnText.textContent = `네이버 지도로 다음 열기 (1번 · ${nextStop.type})`;
+        nextStopSummary.textContent = `다음: [${nextStop.type}] ${shortName}`;
+      } else {
+        openNextBtn.disabled = true;
+        openNextBtnText.textContent = total > 0 ? '모든 동선을 완료했습니다 🎉' : '등록된 다음 목적지가 없습니다';
+        nextStopSummary.textContent = total > 0 ? '완료!' : '';
+      }
+
+      // 지도 갱신
+      tryLoadNaverMap();
+
+      // 리스트 렌더링
+      if (stops.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+      emptyEl.classList.add('hidden');
+
+      let prevPoint = currentGps;
+      let visibleOrder = 0;
+
+      listEl.innerHTML = stops.map((s, idx) => {
+        if (hideDone && s.done) return '';
+        const isNext = nextStop && nextStop.id === s.id;
+        let segText = '';
+        if (!s.done) {
+          visibleOrder++;
+          if (prevPoint) {
+            const d = haversineKm(prevPoint, s);
+            segText = `직전 위치에서 약 ${d.toFixed(1)} km`;
+          } else {
+            segText = '출발 기준점';
+          }
+          prevPoint = s;
+        }
+
+        const badgeClass = s.type === '픽업' ? 'badge-pickup' : 'badge-delivery';
+        const numClass = s.done ? 'done' : (s.type === '픽업' ? 'pickup' : 'delivery');
+
+        return `
+          <article class="stop-card ${isNext ? 'is-next' : ''} ${s.done ? 'is-done' : ''}">
+            <div class="stop-top">
+              <div class="stop-main">
+                <div class="stop-num ${numClass}">${s.done ? '✓' : visibleOrder}</div>
+                <div class="stop-info">
+                  <div class="stop-badges">
+                    <span class="badge ${badgeClass}">${esc(s.type)}</span>
+                    ${s.jobLabel ? `<span class="badge badge-job">${esc(s.jobLabel)}</span>` : ''}
+                    ${isNext ? `<span class="badge badge-next">다음 출발</span>` : ''}
+                  </div>
+                  <p class="stop-addr">${esc(s.address)}</p>
+                  ${segText ? `<div class="stop-dist">${segText}</div>` : ''}
+                </div>
+              </div>
+              <button type="button" class="btn-del" data-act="del" data-id="${s.id}" aria-label="삭제">×</button>
+            </div>
+
+            <div class="nav-grid">
+              <button type="button" class="nav-btn naver" data-act="naver" data-q="${esc(s.address)}">N 네이버</button>
+              <button type="button" class="nav-btn tmap" data-act="tmap" data-q="${esc(s.address)}">티맵</button>
+              <button type="button" class="nav-btn kakao" data-act="kakao" data-q="${esc(s.address)}">카카오</button>
+              <button type="button" class="nav-btn copy" data-act="copy" data-q="${esc(s.address)}">복사</button>
+            </div>
+
+            <div class="ctrl-row">
+              <div class="move-group">
+                <button type="button" class="ctrl-btn" data-act="up" data-id="${s.id}" ${idx === 0 ? 'disabled' : ''}>▲ 위</button>
+                <button type="button" class="ctrl-btn" data-act="down" data-id="${s.id}" ${idx === stops.length - 1 ? 'disabled' : ''}>▼ 아래</button>
+              </div>
+              <button type="button" class="btn-done" data-act="done" data-id="${s.id}">
+                ${s.done ? '↩ 완료 취소' : '✓ 완료'}
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 8. GPS 갱신
+    // =========================================================================
+    function refreshGps() {
+      const statusEl = document.getElementById('gpsStatus');
+      if (!navigator.geolocation) {
+        showToast('이 기기/브라우저에서는 GPS를 지원하지 않습니다.');
+        return;
+      }
+      statusEl.textContent = 'GPS 확인 중...';
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          currentGps = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          statusEl.textContent = '기준: 내 현재 위치(GPS)';
+          showToast('📍 현재 위치가 반영되었습니다.');
+          if (autoOptimize) {
+            optimizeRoute(false);
+          } else {
+            renderAll();
+          }
+        },
+        () => {
+          statusEl.textContent = '기준: 첫 픽업지 (GPS 제한됨)';
+          showToast('로컬 파일 또는 권한 거부로 GPS를 읽을 수 없습니다.');
+        },
+        { enableHighAccuracy: true, timeout: 6000 }
+      );
+    }
+
+    // =========================================================================
+    // 9. 이벤트 연결 및 초기화
+    // =========================================================================
+    function init() {
+      loadState();
+
+      // 테마 복원
+      const savedTheme = localStorage.getItem(STORE_THEME);
+      if (savedTheme === 'dark') {
+        document.body.classList.add('dark');
+        document.getElementById('themeBtn').textContent = '☀️';
+      }
+
+      document.getElementById('autoOptToggle').checked = autoOptimize;
+
+      // 테마 전환
+      document.getElementById('themeBtn').addEventListener('click', () => {
+        const isDark = document.body.classList.toggle('dark');
+        document.getElementById('themeBtn').textContent = isDark ? '☀️' : '🌙';
+        localStorage.setItem(STORE_THEME, isDark ? 'dark' : 'light');
+      });
+
+      // GPS 버튼
+      document.getElementById('gpsBtn').addEventListener('click', refreshGps);
+
+      // 최적화 버튼
+      document.getElementById('optimizeBtn').addEventListener('click', () => optimizeRoute(true));
+
+      // 자동 최적화 토글
+      document.getElementById('autoOptToggle').addEventListener('change', e => {
+        autoOptimize = e.target.checked;
+        saveState();
+        showToast(autoOptimize ? '추가 시 자동 최적화 ON' : '자동 최적화 OFF');
+      });
+
+      // 입력 탭 전환
+      const tabPair = document.getElementById('tabPair');
+      const tabSingle = document.getElementById('tabSingle');
+      const pairForm = document.getElementById('pairForm');
+      const singleForm = document.getElementById('singleForm');
+
+      tabPair.addEventListener('click', () => {
+        tabPair.classList.add('active');
+        tabSingle.classList.remove('active');
+        pairForm.classList.remove('hidden');
+        singleForm.classList.add('hidden');
+      });
+      tabSingle.addEventListener('click', () => {
+        tabSingle.classList.add('active');
+        tabPair.classList.remove('active');
+        singleForm.classList.remove('hidden');
+        pairForm.classList.add('hidden');
+      });
+
+      // 단독 추가 유형 버튼
+      document.querySelectorAll('.single-type-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          singleType = btn.dataset.stype;
+          document.querySelectorAll('.single-type-btn').forEach(b => {
+            b.classList.remove('active-pickup', 'active-delivery');
+          });
+          btn.classList.add(singleType === '픽업' ? 'active-pickup' : 'active-delivery');
+        });
+      });
+
+      // 합짐 1건 추가 (픽업 + 배송 짝)
+      pairForm.addEventListener('submit', e => {
+        e.preventDefault();
+        const labelInput = document.getElementById('jobLabelInput');
+        const pInput = document.getElementById('pairPickupInput');
+        const dInput = document.getElementById('pairDeliveryInput');
+
+        const pAddr = pInput.value.trim();
+        const dAddr = dInput.value.trim();
+        if (!pAddr || !dAddr) {
+          showToast('픽업과 배송 주소를 모두 입력해 주세요.');
+          return;
+        }
+
+        const nextJobNum = countActiveJobs() + 1;
+        const jobLabel = labelInput.value.trim() || `건${nextJobNum}`;
+        const jobId = 'job-' + Date.now();
+
+        const pGeo = fallbackGeocode(pAddr);
+        const dGeo = fallbackGeocode(dAddr);
+
+        stops.push(
+          { id: uid(), jobId, jobLabel, type: '픽업', address: pAddr, lat: pGeo.lat, lng: pGeo.lng, done: false },
+          { id: uid(), jobId, jobLabel, type: '배송', address: dAddr, lat: dGeo.lat, lng: dGeo.lng, done: false }
+        );
+
+        labelInput.value = '';
+        pInput.value = '';
+        dInput.value = '';
+        saveState();
+
+        if (autoOptimize) {
+          optimizeRoute(false);
+          showToast(`[${jobLabel}] 추가 및 동선 자동 최적화 완료!`);
+        } else {
+          renderAll();
+          showToast(`[${jobLabel}] 픽업·배송이 추가되었습니다.`);
+        }
+      });
+
+      // 단독 1곳 추가
+      singleForm.addEventListener('submit', e => {
+        e.preventDefault();
+        const input = document.getElementById('singleAddrInput');
+        const addr = input.value.trim();
+        if (!addr) return;
+        const geo = fallbackGeocode(addr);
+        stops.push({ id: uid(), jobId: '', jobLabel: '단독', type: singleType, address: addr, lat: geo.lat, lng: geo.lng, done: false });
+        input.value = '';
+        saveState();
+        if (autoOptimize) {
+          optimizeRoute(false);
+          showToast(`[${singleType}] 추가 및 동선 자동 최적화 완료!`);
+        } else {
+          renderAll();
+          showToast(`[${singleType}] 지점이 추가되었습니다.`);
+        }
+      });
+
+      // 카드 버튼 이벤트 위임
+      document.getElementById('routeList').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-act]');
+        if (!btn) return;
+        const act = btn.dataset.act;
+        const id = btn.dataset.id;
+        const q = btn.dataset.q;
+
+        if (act === 'naver') return openNaver(q);
+        if (act === 'tmap') return openTmap(q);
+        if (act === 'kakao') return openKakao(q);
+        if (act === 'copy') return copyText(q);
+
+        const idx = stops.findIndex(s => s.id === id);
+        if (idx === -1) return;
+
+        if (act === 'del') {
+          stops.splice(idx, 1);
+          saveState();
+          renderAll();
+          showToast('삭제되었습니다.');
+        } else if (act === 'done') {
+          stops[idx].done = !stops[idx].done;
+          saveState();
+          renderAll();
+          showToast(stops[idx].done ? '완료 처리되었습니다.' : '완료 취소되었습니다.');
+        } else if (act === 'up' && idx > 0) {
+          [stops[idx - 1], stops[idx]] = [stops[idx], stops[idx - 1]];
+          saveState();
+          renderAll();
+        } else if (act === 'down' && idx < stops.length - 1) {
+          [stops[idx + 1], stops[idx]] = [stops[idx], stops[idx + 1]];
+          saveState();
+          renderAll();
+        }
+      });
+
+      // 하단 고정 바
+      document.getElementById('openNextBtn').addEventListener('click', () => {
+        const next = stops.find(s => !s.done);
+        if (next) openNaver(next.address);
+      });
+      document.getElementById('hideDoneBtn').addEventListener('click', () => {
+        hideDone = !hideDone;
+        saveState();
+        renderAll();
+      });
+      document.getElementById('clearSampleBtn').addEventListener('click', () => {
+        const before = stops.length;
+        stops = stops.filter(s => !s.isSample);
+        if (stops.length === before) {
+          showToast('비울 샘플 데이터가 없습니다.');
+          return;
+        }
+        lastSavedKm = 0;
+        saveState();
+        renderAll();
+        showToast('샘플 데이터가 비워졌습니다.');
+      });
+      document.getElementById('resetBtn').addEventListener('click', () => {
+        stops = [];
+        lastSavedKm = 0;
+        saveState();
+        renderAll();
+        showToast('모든 동선이 초기화되었습니다.');
+      });
+      document.getElementById('loadSampleBtn').addEventListener('click', () => {
+        stops = createSampleStops();
+        lastSavedKm = 0;
+        saveState();
+        renderAll();
+        showToast('합짐 샘플 2건을 불러왔습니다. [⚡ 동선 최적화]를 눌러보세요!');
+      });
+
+      // 설정 모달
+      const modal = document.getElementById('settingsModal');
+      const cidInput = document.getElementById('clientIdInput');
+      document.getElementById('settingsBtn').addEventListener('click', () => {
+        cidInput.value = localStorage.getItem(STORE_CLIENT_ID) || '';
+        modal.classList.add('open');
+      });
+      document.getElementById('closeSettingsBtn').addEventListener('click', () => modal.classList.remove('open'));
+      modal.addEventListener('click', e => { if (e.target === modal) modal.classList.remove('open'); });
+      document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+        localStorage.setItem(STORE_CLIENT_ID, cidInput.value.trim());
+        modal.classList.remove('open');
+        showToast('설정이 저장되었습니다.');
+        renderAll();
+      });
+
+      renderAll();
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
