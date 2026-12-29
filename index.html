@@ -810,6 +810,7 @@
         <div class="map-badge" id="mapModeBadge">내장 경로 미리보기</div>
       </div>
 
+      <div id="mapSetupNote" class="guide-box" style="margin-top:8px;">실제 지도를 보려면 네이버 클라우드 Maps Client ID를 환경 설정에 입력하세요. <button type="button" id="mapSetupBtn" class="ctrl-btn">지도 설정 열기</button></div>
       <div class="map-stats">
         <span class="stat-pill" id="totalDistPill">총 예상 거리: 0.0 km</span>
         <span class="stat-pill saved hidden" id="savedDistPill">최적화 전 대비 0.0 km 단축</span>
@@ -1307,6 +1308,7 @@
       const mapDiv = document.getElementById('naverMapDiv');
       const miniSvg = document.getElementById('svgMiniMap');
       const badge = document.getElementById('mapModeBadge');
+      document.getElementById('mapSetupNote').style.display = cid && window.location.protocol !== 'file:' ? 'none' : 'block';
 
       if (!cid || window.location.protocol === 'file:') {
         mapDiv.style.display = 'none';
@@ -1811,13 +1813,23 @@ if (pathCoords.length >= 2) {
         cidInput.value = localStorage.getItem(STORE_CLIENT_ID) || '';
         modal.classList.add('open');
       });
+      document.getElementById('mapSetupBtn').addEventListener('click', () => {
+        cidInput.value = localStorage.getItem(STORE_CLIENT_ID) || '';
+        modal.classList.add('open');
+      });
       document.getElementById('closeSettingsBtn').addEventListener('click', () => modal.classList.remove('open'));
       modal.addEventListener('click', e => { if (e.target === modal) modal.classList.remove('open'); });
       document.getElementById('saveSettingsBtn').addEventListener('click', () => {
-        localStorage.setItem(STORE_CLIENT_ID, cidInput.value.trim());
+        const nextId = cidInput.value.trim();
+        const changed = (localStorage.getItem(STORE_CLIENT_ID) || '') !== nextId;
+        localStorage.setItem(STORE_CLIENT_ID, nextId);
         modal.classList.remove('open');
-        showToast('설정이 저장되었습니다.');
-        renderAll();
+        if (changed) {
+          window.location.reload();
+        } else {
+          showToast('설정이 저장되었습니다.');
+          renderAll();
+        }
       });
 
       renderAll();
