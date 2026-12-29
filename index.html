@@ -913,6 +913,18 @@
     </div>
   </footer>
 
+  <div class="modal-backdrop" id="addressModal">
+    <div class="modal" style="max-height:85vh;overflow:auto;">
+      <div class="modal-head"><h3>주소 위치 확인</h3><button type="button" class="btn-del" id="addressClose">×</button></div>
+      <label class="input-label" for="addressQuery">건물명 또는 도로명·지번주소</label>
+      <input class="input-field" id="addressQuery" />
+      <button type="button" class="btn-add" id="addressFind" style="margin-top:8px;">주소 검색</button>
+      <p style="font-size:12px;">건물명이 검색되지 않으면 네이버 지도에서 주소를 확인해 입력하세요.</p>
+      <a id="placeSearchLink" target="_blank" rel="noopener">네이버 지도에서 건물 검색</a>
+      <div id="addressResults" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
   <!-- 설정 모달 -->
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal">
