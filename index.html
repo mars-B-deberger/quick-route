@@ -801,7 +801,7 @@
     <section class="card">
       <div class="card-header">
         <h2 class="card-title">🗺️ 전체 동선 미리보기</h2>
-        <span id="gpsStatus" style="font-size:11px;font-weight:700;color:var(--text-muted);">기준: 첫 픽업지</span>
+        <span id="gpsStatus" style="font-size:11px;font-weight:700;color:var(--text-muted);">GPS로 현재 위치 확인</span>
       </div>
 
       <div class="map-box">
@@ -1142,6 +1142,7 @@
           button.textContent = [row.road, row.jibun].filter(Boolean).join(' / ') || '검색 위치 선택';
           button.onclick = () => {
             applyLocation(stop, row);
+            stop.address = row.road || row.jibun || stop.address;
             lastSavedKm = 0;
             saveState();
             modal.classList.remove('open');
@@ -1193,6 +1194,14 @@
         return;
       }
 
+      if (!gpsFresh()) {
+        if (!showFeedback) {
+          document.getElementById('gpsStatus').textContent = 'GPS 갱신 필요';
+          renderAll();
+          return;
+        }
+        if (!(await requestGps())) { renderAll(); return; }
+      }
       await resolveNewStops(pending);
       if (pending.some(s => !stops.includes(s) || s.done) || stops.filter(s => !s.done).length !== pending.length) return;
       if (pending.some(s => !isLocated(s))) {
@@ -1208,6 +1217,9 @@
       pending.forEach(s => {
         if (s.type === '픽업' && s.jobId) pickupJobIds.add(s.jobId);
       });
+
+      const eligibleFirst = pending.filter(s => !(s.type === '배송' && s.jobId && pickupJobIds.has(s.jobId)));
+      const nearestFirst = eligibleFirst.reduce((best, s) => !best || haversineKm(currentGps, s) < haversineKm(currentGps, best) ? s : best, null);
 
       // 8개 이하이면 완전 탐색(Exact PDP), 그 이상이면 제약 기반 최근접 이웃(Greedy)
       let bestOrder = pending.slice();
@@ -1229,6 +1241,7 @@
           for (let i = 0; i < n; i++) {
             if (used[i]) continue;
             const node = pending[i];
+            if (depth === 0 && node !== nearestFirst) continue;
             // 핵심 제약: 같은 job의 픽업이 미완료 목록에 있으면, 픽업 전에 배송 불가!
             if (node.type === '배송' && node.jobId && pickupJobIds.has(node.jobId) && !pickedUp.has(node.jobId)) {
               continue;
@@ -1259,6 +1272,7 @@
           let minD = Infinity;
           for (let i = 0; i < remaining.length; i++) {
             const node = remaining[i];
+            if (result.length === 0 && node !== nearestFirst) continue;
             if (node.type === '배송' && node.jobId && pickupJobIds.has(node.jobId) && !pickedUp.has(node.jobId)) {
               continue;
             }
@@ -1428,6 +1442,11 @@
         const pos = new naver.maps.LatLng(currentGps.lat, currentGps.lng);
         pathCoords.push(pos);
         bounds.extend(pos);
+        const here = new naver.maps.Marker({
+          position: pos, map: naverMapInstance,
+          icon: { content: '<div style="background:#2563eb;color:white;border:2px solid white;border-radius:14px;padding:3px 7px;font-weight:800;font-size:11px;white-space:nowrap">내 위치</div>', anchor: new naver.maps.Point(22, 12) }
+        });
+        naverMapOverlays.push(here);
       }
 
       active.forEach((s, idx) => {
@@ -1447,7 +1466,8 @@
         naverMapOverlays.push(marker);
       });
 
-if (pathCoords.length >= 2) {
+      if (pathCoords.length === 1) naverMapInstance.setCenter(pathCoords[0]);
+      if (pathCoords.length >= 2) {
   const poly = new naver.maps.Polyline({
     map: naverMapInstance,
     path: pathCoords,
@@ -1647,33 +1667,57 @@ if (pathCoords.length >= 2) {
     // =========================================================================
     // 8. GPS 갱신
     // =========================================================================
-    function refreshGps() {
+    let gpsRequest = null;
+    function gpsFresh() {
+      return currentGps && Number.isFinite(currentGps.timestamp) && Date.now() - currentGps.timestamp < 30000 && currentGps.accuracy <= 100;
+    }
+    function requestGps() {
+      if (gpsRequest) return gpsRequest;
       const statusEl = document.getElementById('gpsStatus');
       if (!navigator.geolocation) {
-        showToast('이 기기/브라우저에서는 GPS를 지원하지 않습니다.');
-        return;
+        statusEl.textContent = 'GPS 지원 안 됨';
+        showToast('이 브라우저는 위치를 지원하지 않습니다.');
+        return Promise.resolve(false);
       }
-      statusEl.textContent = 'GPS 확인 중...';
-      navigator.geolocation.getCurrentPosition(
-        pos => {
-          currentGps = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          statusEl.textContent = '기준: 내 현재 위치(GPS)';
-          showToast('📍 현재 위치가 반영되었습니다.');
-          if (autoOptimize) {
-            optimizeRoute(false);
+      statusEl.textContent = '현재 위치 확인 중...';
+      gpsRequest = new Promise(resolve => {
+        let watchId = null, timer = null, best = null, finished = false;
+        const finish = (allowBest) => {
+          if (finished) return;
+          finished = true;
+          if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+          if (timer !== null) clearTimeout(timer);
+          if (allowBest && best && best.accuracy <= 100) {
+            currentGps = best;
+            statusEl.textContent = '현재 위치 · 오차 약 ' + Math.round(best.accuracy) + 'm';
+            resolve(true);
           } else {
-            renderAll();
+            currentGps = null;
+            statusEl.textContent = '현재 위치 확인 필요';
+            showToast('GPS가 부정확하거나 허용되지 않았습니다. 위치 권한을 확인해 주세요.');
+            resolve(false);
           }
-        },
-        () => {
-          statusEl.textContent = '기준: 첫 픽업지 (GPS 제한됨)';
-          showToast('로컬 파일 또는 권한 거부로 GPS를 읽을 수 없습니다.');
-        },
-        { enableHighAccuracy: true, timeout: 6000 }
-      );
+        };
+        timer = setTimeout(() => finish(true), 15000);
+        try {
+          watchId = navigator.geolocation.watchPosition(pos => {
+            const p = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy, timestamp: pos.timestamp };
+            if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng) || !Number.isFinite(p.accuracy) || Date.now() - p.timestamp > 30000) return;
+            if (!best || p.accuracy < best.accuracy) best = p;
+            if (p.accuracy <= 30) finish(true);
+          }, () => finish(false), { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+        } catch (e) { finish(false); }
+      }).finally(() => { gpsRequest = null; });
+      return gpsRequest;
+    }
+    async function refreshGps() {
+      if (await requestGps()) {
+        renderAll();
+        showToast('현재 위치가 반영되었습니다.');
+        if (autoOptimize) await optimizeRoute(false);
+      } else { renderAll(); }
     }
 
-    // =========================================================================
     // 9. 이벤트 연결 및 초기화
     // =========================================================================
     function init() {
