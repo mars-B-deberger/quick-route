@@ -1325,7 +1325,7 @@
       if (!document.getElementById(scriptId)) {
         const s = document.createElement('script');
         s.id = scriptId;
-        s.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=${encodeURIComponent(cid)}&submodules=geocoder`;
+        s.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${encodeURIComponent(cid)}&submodules=geocoder`;
         s.onload = () => drawNaverMap();
         s.onerror = () => {
           mapDiv.style.display = 'none';
@@ -1387,16 +1387,19 @@
         naverMapOverlays.push(marker);
       });
 
-      if (pathCoords.length >= 2) {
-        const poly = new naver.maps.Polyline({
-          map: naverMapInstance,
-          path: pathCoords,
-          strokeColor: '#03c75a',
-          strokeWeight: 4,
-          strokeOpacity: 0.9
-        });
-        naverMapOverlays.push(poly);
-        naverMapInstance.fitBounds(bounds, { top: 30, right: 30, bottom: 30, left: 30 });
+if (pathCoords.length >= 2) {
+  const poly = new naver.maps.Polyline({
+    map: naverMapInstance,
+    path: pathCoords,
+    strokeColor: '#03c75a',
+    strokeWeight: 4,
+    strokeOpacity: 0.9
+  });
+  naverMapOverlays.push(poly);
+  try {
+    naverMapInstance.fitBounds(bounds, { top: 30, right: 30, bottom: 30, left: 30 });
+  } catch (e) {}
+}
       }
     }
 
