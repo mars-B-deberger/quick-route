@@ -825,6 +825,7 @@
           <span>자동 최적화</span>
         </label>
       </div>
+      <button type="button" class="ctrl-btn hidden" id="roadRefreshBtn">도로 경로 새로고침</button>
       <p id="trafficStatus" style="font-size:12px;color:var(--text-muted);margin:8px 0 0;">실시간 교통 미연결 · 현재 직선거리 기준</p>
     </section>
 
@@ -1416,6 +1417,46 @@
     // =========================================================================
     // 5. 지도 렌더링 (네이버 동적 지도 + 내장 SVG 미니맵)
     // =========================================================================
+    let roadState = { key: '', status: 'idle', legs: [] };
+    function roadEndpoint() { return document.querySelector('meta[name="quick-road-endpoint"]')?.content || ''; }
+    function roadPoints() {
+      const active = stops.filter(s => !s.done);
+      if (!active.length || active.some(s => !isLocated(s))) return [];
+      const points = gpsFresh() ? [currentGps, ...active] : active;
+      return points.map(p => ({ lat: p.lat, lng: p.lng }));
+    }
+    function roadKey() { return JSON.stringify(roadPoints()); }
+    function currentRoadLegs() { return roadState.status === 'ready' && roadState.key === roadKey() ? roadState.legs : []; }
+    function roadBadge() {
+      if (!roadEndpoint()) return '직선 미리보기 · 도로 연결 필요';
+      if (roadState.key !== roadKey() || roadState.status === 'loading') return '도로 경로 조회 중';
+      if (roadState.status === 'error') return '도로 경로 조회 실패';
+      return roadState.status === 'ready' ? '네이버 도로 경로' : '도로 경로 대기';
+    }
+    async function refreshRoadPath(force = false) {
+      const endpoint = roadEndpoint(), points = roadPoints(), key = JSON.stringify(points);
+      if (!endpoint || points.length < 2 || points.length > 9) {
+        roadState = { key, status: 'idle', legs: [] }; return;
+      }
+      if (!force && roadState.key === key && roadState.status !== 'idle' &&
+          (roadState.status !== 'ready' || Date.now() - roadState.at < 120000)) return;
+      roadState = { key, status: 'loading', legs: [] };
+      try {
+        const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: key, signal: AbortSignal.timeout(120000) });
+        if (!response.ok) throw new Error('road unavailable');
+        const result = await response.json();
+        if (!Array.isArray(result.legs) || result.legs.length !== points.length - 1 ||
+          !result.legs.every(l => Array.isArray(l.path) && l.path.every(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])))) throw new Error('invalid path');
+        if (roadState.key !== key || roadKey() !== key) return;
+        roadState = { key, status: 'ready', legs: result.legs, at: Date.now() };
+      } catch {
+        if (roadState.key !== key || roadKey() !== key) return;
+        roadState = { key, status: 'error', legs: [] };
+      }
+      if (naverMapInstance && document.getElementById('naverMapDiv').style.display === 'block') drawNaverMap();
+      else renderMiniMap();
+    }
+
     function renderMiniMap() {
       const svg = document.getElementById('svgMiniMap');
       const active = stops.filter(s => !s.done);
@@ -1434,10 +1475,10 @@
         return;
       }
 
-      let minLat = Math.min(...pts.map(p => p.lat));
-      let maxLat = Math.max(...pts.map(p => p.lat));
-      let minLng = Math.min(...pts.map(p => p.lng));
-      let maxLng = Math.max(...pts.map(p => p.lng));
+      const boundsPts = pts.concat(currentRoadLegs().flatMap(l => l.path.map(p => ({ lng: p[0], lat: p[1] }))));
+      let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+      for (const p of boundsPts) { minLat = Math.min(minLat,p.lat); maxLat = Math.max(maxLat,p.lat); minLng = Math.min(minLng,p.lng); maxLng = Math.max(maxLng,p.lng); }
+      document.getElementById('mapModeBadge').textContent = roadBadge();
 
       const padLat = (maxLat - minLat) < 0.01 ? 0.015 : (maxLat - minLat) * 0.25;
       const padLng = (maxLng - minLng) < 0.01 ? 0.015 : (maxLng - minLng) * 0.25;
@@ -1460,10 +1501,14 @@
         <rect width="400" height="220" fill="url(#grid)" />
       `;
 
-      // 연결 폴리라인
-      if (coords.length >= 2) {
-        const pathD = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
-        html += `<path d="${pathD}" fill="none" stroke="#03c75a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6,4" />`;
+      if (roadEndpoint()) {
+        for (const leg of currentRoadLegs()) {
+          const d = leg.path.map((p,i) => (i ? 'L ' : 'M ') + toX(p[0]).toFixed(1) + ' ' + toY(p[1]).toFixed(1)).join(' ');
+          if (d) html += '<path d="' + d + '" fill="none" stroke="#03c75a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />';
+        }
+      } else if (coords.length >= 2) {
+        const pathD = coords.map((c,i) => (i ? 'L ' : 'M ') + c.x.toFixed(1) + ' ' + c.y.toFixed(1)).join(' ');
+        html += '<path d="' + pathD + '" fill="none" stroke="#03c75a" stroke-width="3.5" stroke-dasharray="6,4" />';
       }
 
       // 마커 원 및 번호
@@ -1524,7 +1569,7 @@
 
       mapDiv.style.display = 'block';
       miniSvg.style.display = 'none';
-      badge.textContent = '네이버 지도 실시간 경로';
+      badge.textContent = roadBadge();
 
       const active = stops.filter(s => !s.done);
       const firstLocated = active.find(isLocated);
@@ -1574,18 +1619,19 @@
       });
 
       if (pathCoords.length === 1) naverMapInstance.setCenter(pathCoords[0]);
+      const addLine = path => {
+        const poly = new naver.maps.Polyline({ map: naverMapInstance, path, strokeColor: '#03c75a', strokeWeight: 4, strokeOpacity: 0.9 });
+        naverMapOverlays.push(poly);
+      };
+      if (roadEndpoint()) {
+        for (const leg of currentRoadLegs()) {
+          const path = leg.path.map(p => new naver.maps.LatLng(p[1], p[0]));
+          path.forEach(p => bounds.extend(p));
+          if (path.length >= 2) addLine(path);
+        }
+      } else if (pathCoords.length >= 2) addLine(pathCoords);
       if (pathCoords.length >= 2) {
-  const poly = new naver.maps.Polyline({
-    map: naverMapInstance,
-    path: pathCoords,
-    strokeColor: '#03c75a',
-    strokeWeight: 4,
-    strokeOpacity: 0.9
-  });
-  naverMapOverlays.push(poly);
-  try {
-    naverMapInstance.fitBounds(bounds, { top: 30, right: 30, bottom: 30, left: 30 });
-  } catch (e) {}
+        try { naverMapInstance.fitBounds(bounds, { top: 30, right: 30, bottom: 30, left: 30 }); } catch (e) {}
       }
     }
 
@@ -1840,6 +1886,7 @@
       }
 
       // 지도 갱신
+      refreshRoadPath();
       tryLoadNaverMap();
 
       // 리스트 렌더링
@@ -1976,6 +2023,11 @@
     // =========================================================================
     function init() {
       loadState();
+      if (roadEndpoint()) {
+        const roadButton = document.getElementById('roadRefreshBtn');
+        roadButton.classList.remove('hidden');
+        roadButton.onclick = () => refreshRoadPath(true);
+      }
       if (document.querySelector('meta[name="quick-matrix-endpoint"]')) {
         document.getElementById('optimizeBtn').textContent = '⚡ 실시간 교통 최적화';
         document.getElementById('trafficStatus').textContent = '네이버 실시간 추천 경로 기준 · 최대 72개 구간 조회';
