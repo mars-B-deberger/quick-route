@@ -1453,6 +1453,7 @@
         if (roadState.key !== key || roadKey() !== key) return;
         roadState = { key, status: 'error', legs: [] };
       }
+      updateEtaLabels();
       if (naverMapInstance && document.getElementById('naverMapDiv').style.display === 'block') drawNaverMap();
       else renderMiniMap();
     }
@@ -1834,6 +1835,28 @@
       window.location.href = 'nmap://route/car?' + params.toString();
     }
 
+    function fmtEta(ms) {
+      const m = Math.max(1, Math.ceil(ms / 60000));
+      return m >= 60 ? Math.floor(m / 60) + '시간 ' + (m % 60) + '분' : m + '분';
+    }
+    function updateEtaLabels() {
+      const els = document.querySelectorAll('[data-eta-idx]');
+      if (!els.length) return;
+      const legs = currentRoadLegs();
+      const offset = gpsFresh() ? 0 : 1;
+      const sameKey = roadState.key === roadKey();
+      els.forEach(el => {
+        const k = Number(el.dataset.etaIdx) - offset;
+        if (k < 0) { el.textContent = '예상시간 - (GPS 필요)'; return; }
+        const leg = legs[k];
+        if (leg && Number.isFinite(leg.durationMs)) el.textContent = '예상시간 ' + fmtEta(leg.durationMs);
+        else if (!roadEndpoint()) el.textContent = '예상시간 - (실시간 주소에서 확인)';
+        else if (sameKey && roadState.status === 'error') el.textContent = '예상시간 조회 실패';
+        else if (roadPoints().length < 2 || roadPoints().length > 9) el.textContent = '예상시간 -';
+        else el.textContent = '예상시간 확인 중';
+      });
+    }
+
     function renderAll() {
       const listEl = document.getElementById('routeList');
       const emptyEl = document.getElementById('emptyState');
@@ -1932,7 +1955,7 @@
                     ${isNext ? `<span class="badge badge-next">다음 출발</span>` : ''}
                   </div>
                   <p class="stop-addr">${esc(s.address)}</p>
-                  ${segText ? `<div class="stop-dist">${segText}</div>` : ''}
+                  ${segText ? `<div class="stop-dist" style="display:flex;justify-content:space-between;gap:8px;"><span>${segText}</span>${s.done ? '' : `<span data-eta-idx="${visibleOrder - 1}" style="font-weight:800;white-space:nowrap;color:var(--text);">예상시간 -</span>`}</div>` : ''}
                 </div>
               </div>
               <button type="button" class="btn-del" data-act="del" data-id="${s.id}" aria-label="삭제">×</button>
@@ -1963,6 +1986,7 @@
         `;
       }).join('');
       refreshTrafficEtas();
+      updateEtaLabels();
     }
 
     // =========================================================================
@@ -2199,9 +2223,10 @@
           showToast('삭제되었습니다.');
         } else if (act === 'done') {
           stops[idx].done = !stops[idx].done;
+          if (stops[idx].done) hideDone = true;
           saveState();
           renderAll();
-          showToast(stops[idx].done ? '완료 처리되었습니다.' : '완료 취소되었습니다.');
+          showToast(stops[idx].done ? '완료 처리 · 목록에서 숨김 (완료 항목 보기로 확인)' : '완료 취소되었습니다.');
         } else if (act === 'up' && idx > 0) {
           [stops[idx - 1], stops[idx]] = [stops[idx], stops[idx - 1]];
           saveState();
