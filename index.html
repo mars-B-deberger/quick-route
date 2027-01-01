@@ -1789,10 +1789,10 @@
       const pair = trafficPair(stop);
       const endpoint = document.querySelector('meta[name="quick-traffic-endpoint"]')?.content;
       const status = !pair ? '픽업·배송 위치 확인 필요' : endpoint ? '추천 경로 조회 중…' : '실시간 시간은 네이버 길찾기에서 확인';
-      return '<div style="margin-top:10px;padding:9px;border:1px solid var(--border);border-radius:10px;font-size:12px">' +
-        '<strong>🕒 도착예상</strong> <span data-traffic-id="' + stop.id + '">' + status + '</span>' +
-        (pair ? '<div style="margin-top:5px"><button type="button" class="ctrl-btn" data-act="traffic-route" data-id="' + stop.id + '">네이버 추천 길찾기</button>' +
-        (endpoint ? ' <button type="button" class="ctrl-btn" data-act="traffic-refresh" data-id="' + stop.id + '">시간 새로고침</button>' : '') + '</div>' : '') + '</div>';
+      return '<div style="margin-top:10px;padding:9px;border:1px solid var(--border);border-radius:10px;font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+        '<div style="flex:1;min-width:0"><strong>🕒 도착예상</strong> <span data-traffic-id="' + stop.id + '">' + status + '</span></div>' +
+        (pair ? '<div style="display:flex;gap:6px;flex-shrink:0"><button type="button" class="ctrl-btn" data-act="traffic-route" data-id="' + stop.id + '">네이버 추천 길찾기</button>' +
+        (endpoint ? '<button type="button" class="ctrl-btn" data-act="traffic-refresh" data-id="' + stop.id + '" aria-label="시간 새로고침">↻</button>' : '') + '</div>' : '') + '</div>';
     }
     async function refreshTrafficEtas(force = false) {
       const endpoint = document.querySelector('meta[name="quick-traffic-endpoint"]')?.content;
@@ -1833,6 +1833,34 @@
         sname: pair.pickup ? pair.pickup.address : '현재 위치', dlat: pair.goal.lat,
         dlng: pair.goal.lng, dname: pair.goal.address, appname: 'quick-route-nav' });
       window.location.href = 'nmap://route/car?' + params.toString();
+    }
+
+    const JOB_COLORS = ['#7c3aed', '#0d9488', '#db2777', '#65a30d', '#0891b2', '#a16207'];
+    function jobColor(s) { return s.jobId && Number.isInteger(s.slot) ? JOB_COLORS[s.slot % JOB_COLORS.length] : ''; }
+    function jobName(s) { return s.jobId && Number.isInteger(s.slot) ? '건' + (s.slot + 1) : (s.jobLabel || ''); }
+    function assignJobSlots() {
+      const used = new Set(stops.filter(s => !s.done && s.jobId && Number.isInteger(s.slot)).map(s => s.slot));
+      const jobs = [...new Set(stops.filter(s => !s.done && s.jobId && !Number.isInteger(s.slot)).map(s => s.jobId))];
+      if (!jobs.length) return;
+      jobs.forEach(jid => {
+        let n = 0; while (used.has(n)) n++;
+        used.add(n);
+        stops.forEach(s => { if (s.jobId === jid) s.slot = n; });
+      });
+      saveState();
+    }
+    function pairNote(s) {
+      if (s.done || !s.jobId) return '';
+      const mate = stops.find(t => t.jobId === s.jobId && t.id !== s.id);
+      if (!mate) return '';
+      const a = mate.address.length > 18 ? mate.address.slice(0, 18) + '…' : mate.address;
+      const base = 'margin-top:6px;font-size:13px;font-weight:800;border-radius:8px;padding:6px 9px;color:var(--text);';
+      if (s.type === '픽업') {
+        if (mate.done) return '';
+        return '<div style="' + base + 'background:rgba(37,99,235,0.16);border-left:4px solid #2563eb;">➡ 픽업 후 바로 <b>배송</b> · ' + esc(a) + '</div>';
+      }
+      if (!mate.done) return '<div style="' + base + 'background:rgba(239,68,68,0.18);border-left:4px solid #ef4444;">⚠ 먼저 <b>픽업</b> · ' + esc(a) + '</div>';
+      return '<div style="' + base + 'background:rgba(3,199,90,0.18);border-left:4px solid #03c75a;">✅ 픽업 완료 → 바로 <b>배송</b>하세요</div>';
     }
 
     function fmtEta(ms) {
@@ -1920,6 +1948,7 @@
       }
       emptyEl.classList.add('hidden');
 
+      assignJobSlots();
       let prevPoint = currentGps;
       let visibleOrder = 0;
 
@@ -1944,18 +1973,19 @@
         const numClass = s.done ? 'done' : (s.type === '픽업' ? 'pickup' : 'delivery');
 
         return `
-          <article class="stop-card ${isNext ? 'is-next' : ''} ${s.done ? 'is-done' : ''}">
+          <article class="stop-card ${isNext ? 'is-next' : ''} ${s.done ? 'is-done' : ''}" ${jobColor(s) ? `style="border-left:7px solid ${jobColor(s)};"` : ''}>
             <div class="stop-top">
               <div class="stop-main">
                 <div class="stop-num ${numClass}">${s.done ? '✓' : visibleOrder}</div>
                 <div class="stop-info">
                   <div class="stop-badges">
                     <span class="badge ${badgeClass}">${esc(s.type)}</span>
-                    ${s.jobLabel ? `<span class="badge badge-job">${esc(s.jobLabel)}</span>` : ''}
+                    ${s.jobLabel ? (jobColor(s) ? `<span class="badge" style="background:${jobColor(s)};color:#fff;border-color:${jobColor(s)};font-size:12px;">${esc(jobName(s))}</span>` : `<span class="badge badge-job">${esc(s.jobLabel)}</span>`) : ''}
                     ${isNext ? `<span class="badge badge-next">다음 출발</span>` : ''}
                   </div>
                   <p class="stop-addr">${esc(s.address)}</p>
-                  ${segText ? `<div class="stop-dist" style="display:flex;justify-content:space-between;gap:8px;"><span>${segText}</span>${s.done ? '' : `<span data-eta-idx="${visibleOrder - 1}" style="font-weight:800;white-space:nowrap;color:var(--text);">예상시간 -</span>`}</div>` : ''}
+                  ${segText ? `<div style="display:flex;justify-content:space-between;align-items:stretch;gap:6px;margin-top:6px;flex-wrap:wrap;"><span style="flex:1;min-width:0;font-size:14px;font-weight:800;color:var(--text);background:rgba(100,116,139,0.18);border-left:4px solid #64748b;border-radius:8px;padding:6px 9px;">${segText}</span>${s.done ? '' : `<span data-eta-idx="${visibleOrder - 1}" style="font-size:14px;font-weight:900;white-space:nowrap;color:var(--text);background:rgba(3,199,90,0.20);border-left:4px solid #03c75a;border-radius:8px;padding:6px 9px;">예상시간 -</span>`}</div>` : ''}
+                  ${pairNote(s)}
                 </div>
               </div>
               <button type="button" class="btn-del" data-act="del" data-id="${s.id}" aria-label="삭제">×</button>
