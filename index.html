@@ -1074,6 +1074,12 @@
       }
     }
 
+    function getClientId() {
+      let saved = '';
+      try { saved = localStorage.getItem(STORE_CLIENT_ID) || ''; } catch (e) {}
+      return saved || document.querySelector('meta[name="quick-map-client-id"]')?.content || '';
+    }
+
     // 두 좌표 간 직선 거리(km) - Haversine
     function haversineKm(a, b) {
       if (!a || !b || a.lat == null || b.lat == null) return 2.5;
@@ -1094,7 +1100,7 @@
     }
 
     async function geocodeAddress(query) {
-      if (!window.naver?.maps?.Service?.geocode && localStorage.getItem(STORE_CLIENT_ID) && location.protocol !== 'file:') {
+      if (!window.naver?.maps?.Service?.geocode && getClientId() && location.protocol !== 'file:') {
         const deadline = Date.now() + 10000;
         while (!window.naver?.maps?.Service?.geocode && Date.now() < deadline) {
           await new Promise(resolve => setTimeout(resolve, 100));
@@ -1527,7 +1533,7 @@
     }
 
     function tryLoadNaverMap() {
-      const cid = (localStorage.getItem(STORE_CLIENT_ID) || '').trim();
+      const cid = (getClientId() || '').trim();
       const mapDiv = document.getElementById('naverMapDiv');
       const miniSvg = document.getElementById('svgMiniMap');
       const badge = document.getElementById('mapModeBadge');
@@ -2081,6 +2087,7 @@
     // 9. 이벤트 연결 및 초기화
     // =========================================================================
     function init() {
+      try { navigator.storage?.persist?.(); } catch (e) {}
       loadState();
       if (roadEndpoint()) {
         const roadButton = document.getElementById('roadRefreshBtn');
@@ -2314,18 +2321,18 @@
       const modal = document.getElementById('settingsModal');
       const cidInput = document.getElementById('clientIdInput');
       document.getElementById('settingsBtn').addEventListener('click', () => {
-        cidInput.value = localStorage.getItem(STORE_CLIENT_ID) || '';
+        cidInput.value = getClientId() || '';
         modal.classList.add('open');
       });
       document.getElementById('mapSetupBtn').addEventListener('click', () => {
-        cidInput.value = localStorage.getItem(STORE_CLIENT_ID) || '';
+        cidInput.value = getClientId() || '';
         modal.classList.add('open');
       });
       document.getElementById('closeSettingsBtn').addEventListener('click', () => modal.classList.remove('open'));
       modal.addEventListener('click', e => { if (e.target === modal) modal.classList.remove('open'); });
       document.getElementById('saveSettingsBtn').addEventListener('click', () => {
         const nextId = cidInput.value.trim();
-        const changed = (localStorage.getItem(STORE_CLIENT_ID) || '') !== nextId;
+        const changed = (getClientId() || '') !== nextId;
         localStorage.setItem(STORE_CLIENT_ID, nextId);
         modal.classList.remove('open');
         if (changed) {
