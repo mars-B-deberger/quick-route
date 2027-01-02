@@ -876,7 +876,7 @@
     <!-- 3. 동선 목록 헤더 -->
     <div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px;">
       <div style="display:flex;align-items:center;gap:6px;">
-        <span style="font-size:14px;font-weight:900;">방문 순서</span>
+        <span style="font-size:14px;font-weight:900;">방문 순서 (도착 시간 순)</span>
         <span id="stopCountBadge" class="badge badge-job">0곳</span>
       </div>
       <span id="nextStopSummary" style="font-size:12px;font-weight:800;color:var(--primary);max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
@@ -1881,7 +1881,7 @@
           const cum = part.reduce((sum, l) => sum + l.durationMs, 0);
           const base = roadState.at || Date.now();
           const clock = new Date(base + cum).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false });
-          el.innerHTML = '예상시간 ' + fmtEta(cum) + ' · ' + clock + ' 도착<div style="font-size:11px;font-weight:700;opacity:0.85;">직전에서 ' + fmtEta(part[k].durationMs) + '</div>';
+          el.innerHTML = '<div style="font-size:18px;font-weight:900;line-height:1.2;">🕒 ' + clock + ' 도착</div><div style="font-size:11px;font-weight:700;opacity:0.85;">예상시간 ' + fmtEta(cum) + ' · 직전에서 ' + fmtEta(part[k].durationMs) + '</div>';
         }
         else if (!roadEndpoint()) el.textContent = '예상시간 - (실시간 주소에서 확인)';
         else if (sameKey && roadState.status === 'error') el.textContent = '예상시간 조회 실패';
