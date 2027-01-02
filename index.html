@@ -867,7 +867,7 @@
           <button type="button" class="single-type-btn" data-stype="배송">배송</button>
         </div>
         <div class="input-group">
-          <input type="text" id="singleAddrInput" class="input-field" placeholder="예: 병점역 1번 출구, 수원역" required />
+          <input type="text" id="singleAddrInput" class="input-field" placeholder="예: 병점역 1번 출구, 화성시 동탄역로 151" required />
         </div>
         <button type="submit" class="btn-add">단독 지점 추가하기</button>
       </form>
@@ -917,7 +917,7 @@
       <label class="input-label" for="addressQuery">건물명 또는 도로명·지번주소</label>
       <input class="input-field" id="addressQuery" />
       <div style="display:flex;gap:6px;margin-top:8px;"><button type="button" class="ctrl-btn" id="addressFind">주소 검색</button><button type="button" class="btn-add" id="addressSave" style="flex:1;">입력한 주소로 위치 저장</button></div>
-      <p style="font-size:12px;">역 이름, 시청·군청·구청 이름, 도로명·지번주소를 검색할 수 있습니다. 다른 건물은 네이버 지도에서 주소를 확인해 주세요.</p>
+      <p style="font-size:12px;">역 이름(예: 동탄역 3번 출구), 시청·군청·구청 이름, 도로명·지번주소를 검색할 수 있습니다. 건물·상호 이름도 검색합니다(네이버 지역 검색 연결 시). 결과가 없으면 네이버 지도에서 주소를 확인해 붙여넣어 주세요.</p>
       <a id="placeSearchLink" target="_blank" rel="noopener">네이버 지도에서 건물 검색</a>
       <div id="addressResults" style="margin-top:8px;"></div>
     </div>
@@ -1152,7 +1152,51 @@
       { names: ['오산시청'], road: '경기도 오산시 성호대로 141', lat: 37.149887, lng: 127.0774619 },
       { names: ['남사읍사무소','남사읍행정복지센터'], road: '경기도 용인시 처인구 남사읍 내기로 22', lat: 37.1157212, lng: 127.1506388 }
     ];
+    const placeCacheClient = new Map();
+    async function placeSearch(query) {
+      const endpoint = document.querySelector('meta[name="quick-place-endpoint"]')?.content;
+      const q = String(query || '').trim();
+      if (!endpoint || q.length < 2) return [];
+      if (placeCacheClient.has(q)) return placeCacheClient.get(q);
+      let items = [];
+      try {
+        const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q }) });
+        if (res.ok) items = await res.json();
+      } catch (e) { return []; }
+      if (!Array.isArray(items)) return [];
+      const rows = [];
+      for (const item of items.slice(0, 5)) {
+        const addr = item.roadAddress || item.address;
+        const found = (await geocodeAddress(addr))[0];
+        if (!found) continue;
+        rows.push({ ...found, road: item.roadAddress || found.road, jibun: item.address || found.jibun,
+          label: item.title + ' · ' + addr + (item.category ? ' (' + item.category + ')' : ''), placeName: item.title });
+      }
+      // 이름이 질문과 같거나 포함되는 결과가 딱 하나일 때만 자동 반영, 그 외에는 목록에서 직접 선택
+      const nq = placeNorm(q);
+      const near = rows.filter(r => { const t = placeNorm(r.placeName); return t === nq || t.includes(nq) || nq.includes(t); });
+      const exact = rows.filter(r => placeNorm(r.placeName) === nq);
+      let final;
+      if (exact.length === 1) final = [{ ...exact[0], needsConfirmation: false }];
+      else if (rows.length === 1 && near.length === 1) final = [{ ...rows[0], needsConfirmation: false }];
+      else final = rows.map(r => ({ ...r, needsConfirmation: true }));
+      placeCacheClient.set(q, final);
+      return final;
+    }
+
     async function lookupAddress(query) {
+      const exitMatch = String(query).trim().match(/^(.+?)\s*(?:역\s*)?(\d{1,2})\s*번?\s*출구$/);
+      if (exitMatch) {
+        const base = exitMatch[1].replace(/역$/, '').trim() + '역';
+        const exitNo = Number(exitMatch[2]);
+        const stationRows = (await lookupAddress(base)).filter(r => r.stationName === undefined && /역$/.test(r.road || ''));
+        if (stationRows.length) {
+          return stationRows.map(r => ({
+            ...r, stationName: r.road, exit: exitNo, road: r.road + ' ' + exitNo + '번 출구',
+            label: r.label.replace('(역 대표 위치)', '') + '· ' + exitNo + '번 출구 (내비가 출구로 안내)'
+          }));
+        }
+      }
       let q = placeNorm(query);
       const aliases = { 서울시청:'서울특별시청', 부산시청:'부산광역시청', 대구시청:'대구광역시청', 인천시청:'인천광역시청', 광주시청:'광주시청', 대전시청:'대전광역시청', 울산시청:'울산광역시청' };
       q = aliases[q] || q;
@@ -1185,8 +1229,10 @@
           label: region + ' · ' + (name.endsWith('역') ? name : name + '역') + ' · ' + line + ' (역 대표 위치)'
         }));
       }
-      if (/(시청|군청|구청|도청|경찰서|주민센터|행정복지센터)$/.test(q)) return [];
-      return geocodeAddress(query);
+      if (/(시청|군청|구청|도청|경찰서|주민센터|행정복지센터)$/.test(q)) return placeSearch(query);
+      const byAddress = await geocodeAddress(cleanNavText(query));
+      if (byAddress.length) return byAddress;
+      return placeSearch(query);
     }
 
     function applyLocation(stop, row) {
@@ -1194,6 +1240,8 @@
       stop.lng = row.lng;
       stop.geoVerified = true;
       stop.resolvedAddress = row.road || row.jibun || stop.address;
+      stop.exit = row.exit || null;
+      stop.stationName = row.stationName || null;
     }
 
     async function resolveNewStops(items) {
@@ -1649,34 +1697,72 @@
       return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     }
 
-    function openNaver(query) {
-      const q = encodeURIComponent(query);
-      const webUrl = `https://map.naver.com/p/search/${q}`;
-      if (!isMobile()) {
-        window.open(webUrl, '_blank', 'noopener');
-        return;
+    // 내비 앱에 넘길 정보 만들기
+    // - 역 출구가 있으면: "동탄역 3번 출구" 검색어 (각 앱이 출구 위치를 찾음)
+    // - 위치가 확인된 주소면: 좌표 (건물명 글자를 앱이 못 찾는 문제 방지)
+    // - 그 외: 괄호 안 도로명주소가 있으면 그것만, 없으면 입력한 글자
+    function cleanNavText(text) {
+      const t = String(text || '').trim();
+      const inner = t.match(/\(([^)]*[로길]\s*\d[^)]*)\)/);
+      if (inner) return inner[1].trim();
+      return t.replace(/\s*\([^)]*\)\s*/g, ' ').trim() || t;
+    }
+    function navInfo(s, fallbackText) {
+      if (!s) return { text: cleanNavText(fallbackText), query: cleanNavText(fallbackText), coords: null, exit: false };
+      if (s.exit && s.stationName) {
+        const t = s.stationName + ' ' + s.exit + '번 출구';
+        return { text: t, query: t, coords: null, exit: true };
       }
+      const text = cleanNavText((s.geoVerified && s.resolvedAddress) ? s.resolvedAddress : s.address);
+      const coords = isLocated(s) ? { lat: s.lat, lng: s.lng } : null;
+      return { text, query: text, coords, exit: false };
+    }
+    function buildNavUrls(s, fallbackText) {
+      const i = navInfo(s, fallbackText);
+      const q = encodeURIComponent(i.query);
+      const urls = {
+        naverWeb: 'https://map.naver.com/p/search/' + q,
+        kakaoWeb: 'https://map.kakao.com/link/search/' + q
+      };
+      if (i.coords) {
+        const n = encodeURIComponent(i.text);
+        urls.naver = 'nmap://route/car?dlat=' + i.coords.lat + '&dlng=' + i.coords.lng + '&dname=' + n + '&appname=quick-route-nav';
+        urls.tmap = 'tmap://route?goalname=' + n + '&goalx=' + i.coords.lng + '&goaly=' + i.coords.lat;
+        urls.kakao = 'kakaomap://route?ep=' + i.coords.lat + ',' + i.coords.lng + '&by=CAR';
+        urls.kakaoWeb = 'https://map.kakao.com/link/to/' + n + ',' + i.coords.lat + ',' + i.coords.lng;
+      } else {
+        urls.naver = 'nmap://search?query=' + q + '&appname=quick-route-nav';
+        urls.tmap = 'tmap://search?name=' + q;
+        urls.kakao = '';
+      }
+      return urls;
+    }
+    function openWithFallback(appUrl, webUrl) {
       const start = Date.now();
-      window.location.href = `nmap://search?query=${q}&appname=quick-route-nav`;
+      window.location.href = appUrl;
       setTimeout(() => {
-        if (!document.hidden && Date.now() - start < 2000) {
-          window.open(webUrl, '_blank', 'noopener');
-        }
+        if (!document.hidden && Date.now() - start < 2000) window.open(webUrl, '_blank', 'noopener');
       }, 1100);
     }
 
-    function openTmap(query) {
-      const q = encodeURIComponent(query);
+    function openNaver(query, id) {
+      const u = buildNavUrls(stops.find(x => x.id === id), query);
+      if (!isMobile()) { window.open(u.naverWeb, '_blank', 'noopener'); return; }
+      openWithFallback(u.naver, u.naverWeb);
+    }
+
+    function openTmap(query, id) {
       if (!isMobile()) {
         showToast('티맵 앱 호출은 모바일에서 동작합니다.');
         return;
       }
-      window.location.href = `tmap://search?name=${q}`;
+      window.location.href = buildNavUrls(stops.find(x => x.id === id), query).tmap;
     }
 
-    function openKakao(query) {
-      const q = encodeURIComponent(query);
-      window.open(`https://map.kakao.com/link/search/${q}`, '_blank', 'noopener');
+    function openKakao(query, id) {
+      const u = buildNavUrls(stops.find(x => x.id === id), query);
+      if (isMobile() && u.kakao) { openWithFallback(u.kakao, u.kakaoWeb); return; }
+      window.open(u.kakaoWeb, '_blank', 'noopener');
     }
 
     function copyText(text) {
@@ -1836,8 +1922,8 @@
       if (!pair) return showToast('픽업·배송 위치를 먼저 확인해 주세요.');
       if (!isMobile()) return showToast('휴대폰 네이버 지도 앱에서 추천 길찾기를 열어 주세요.');
       const params = new URLSearchParams({ slat: pair.start.lat, slng: pair.start.lng,
-        sname: pair.pickup ? pair.pickup.address : '현재 위치', dlat: pair.goal.lat,
-        dlng: pair.goal.lng, dname: pair.goal.address, appname: 'quick-route-nav' });
+        sname: pair.pickup ? navInfo(pair.pickup).text : '현재 위치', dlat: pair.goal.lat,
+        dlng: pair.goal.lng, dname: navInfo(pair.goal).text, appname: 'quick-route-nav' });
       window.location.href = 'nmap://route/car?' + params.toString();
     }
 
@@ -1859,14 +1945,14 @@
       if (s.done || !s.jobId) return '';
       const mate = stops.find(t => t.jobId === s.jobId && t.id !== s.id);
       if (!mate) return '';
-      const a = mate.address.length > 18 ? mate.address.slice(0, 18) + '…' : mate.address;
+      const a = mate.address.length > 30 ? mate.address.slice(0, 30) + '…' : mate.address;
       const base = 'margin-top:6px;font-size:13px;font-weight:800;border-radius:8px;padding:6px 9px;color:var(--text);';
       if (s.type === '픽업') {
         if (mate.done) return '';
-        return '<div style="' + base + 'background:rgba(37,99,235,0.16);border-left:4px solid #2563eb;">➡ 픽업 후 바로 <b>배송</b> · ' + esc(a) + '</div>';
+        return '<div style="' + base + 'background:rgba(37,99,235,0.16);border-left:4px solid #2563eb;">📍 도착지 : ' + esc(a) + '</div>';
       }
       if (!mate.done) return '<div style="' + base + 'background:rgba(239,68,68,0.18);border-left:4px solid #ef4444;">⚠ 먼저 <b>픽업</b> · ' + esc(a) + '</div>';
-      return '<div style="' + base + 'background:rgba(3,199,90,0.18);border-left:4px solid #03c75a;">✅ 픽업 완료 → 바로 <b>배송</b>하세요</div>';
+      return '<div style="' + base + 'background:rgba(3,199,90,0.18);border-left:4px solid #03c75a;">✅ 픽업 완료 · 도착지 : ' + esc(a) + '</div>';
     }
 
     function fmtEta(ms) {
@@ -2007,10 +2093,10 @@
               <button type="button" class="ctrl-btn" data-act="check-address" data-id="${s.id}">주소 확인 / 변경</button>
             </div>
             <div class="nav-grid">
-              <button type="button" class="nav-btn naver" data-act="naver" data-q="${esc(s.address)}">N 네이버</button>
-              <button type="button" class="nav-btn tmap" data-act="tmap" data-q="${esc(s.address)}">티맵</button>
-              <button type="button" class="nav-btn kakao" data-act="kakao" data-q="${esc(s.address)}">카카오</button>
-              <button type="button" class="nav-btn copy" data-act="copy" data-q="${esc(s.address)}">복사</button>
+              <button type="button" class="nav-btn naver" data-act="naver" data-id="${s.id}" data-q="${esc(s.address)}">N 네이버</button>
+              <button type="button" class="nav-btn tmap" data-act="tmap" data-id="${s.id}" data-q="${esc(s.address)}">티맵</button>
+              <button type="button" class="nav-btn kakao" data-act="kakao" data-id="${s.id}" data-q="${esc(s.address)}">카카오</button>
+              <button type="button" class="nav-btn copy" data-act="copy" data-id="${s.id}" data-q="${esc(s.address)}">복사</button>
             </div>
 
             ${trafficPanel(s)}
@@ -2250,10 +2336,10 @@
         if (act === 'traffic-route') return openTrafficRoute(id);
         if (act === 'traffic-refresh') return refreshTrafficEtas(true);
         if (act === 'check-address') return openAddressCheck(id);
-        if (act === 'naver') return openNaver(q);
-        if (act === 'tmap') return openTmap(q);
-        if (act === 'kakao') return openKakao(q);
-        if (act === 'copy') return copyText(q);
+        if (act === 'naver') return openNaver(q, id);
+        if (act === 'tmap') return openTmap(q, id);
+        if (act === 'kakao') return openKakao(q, id);
+        if (act === 'copy') return copyText(navInfo(stops.find(x => x.id === id), q).text);
 
         const idx = stops.findIndex(s => s.id === id);
         if (idx === -1) return;
@@ -2283,7 +2369,7 @@
       // 하단 고정 바
       document.getElementById('openNextBtn').addEventListener('click', () => {
         const next = stops.find(s => !s.done);
-        if (next) openNaver(next.address);
+        if (next) openNaver(next.address, next.id);
       });
       document.getElementById('hideDoneBtn').addEventListener('click', () => {
         hideDone = !hideDone;
